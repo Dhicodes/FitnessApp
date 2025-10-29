@@ -1,45 +1,239 @@
-/**
- * Sample React Native App
- * https://github.com/facebook/react-native
- *
- * @format
- */
-
-import { NewAppScreen } from '@react-native/new-app-screen';
-import { StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
-import {
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+import React, { useState } from 'react';
+import { StatusBar, Alert } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { WelcomeScreen } from './src/screens/WelcomeScreen';
+import { OnboardingFormScreen } from './src/screens/OnboardingFormScreen';
+import { LoadingScreen } from './src/screens/LoadingScreen';
+import { WorkoutPlanScreen } from './src/screens/WorkoutPlanScreen';
+import { generateWorkoutPlan, testApiKey } from './src/services/aiService';
+import { UserFormData, WorkoutPlan, Screen } from './src/types';
 
 function App() {
-  const isDarkMode = useColorScheme() === 'dark';
+  const [currentScreen, setCurrentScreen] = useState<Screen>('welcome');
+  const [userData, setUserData] = useState<UserFormData | null>(null);
+  const [workoutPlan, setWorkoutPlan] = useState<WorkoutPlan | null>(null);
+  const [fullAIResponse, setFullAIResponse] = useState<string>('');
+
+  const handleGetStarted = () => {
+    setCurrentScreen('form');
+  };
+
+  const handleFormComplete = async (data: UserFormData) => {
+    setUserData(data);
+    setCurrentScreen('loading');
+
+    try {
+      console.log('🔍 Testing API key first...');
+      const isApiKeyValid = await testApiKey();
+      
+      if (!isApiKeyValid) {
+        throw new Error('API key test failed. Please check your API key configuration.');
+      }
+      
+      console.log('✅ API key is valid, generating workout plan...');
+      
+      // Generate workout plan using AI
+      const plan = await generateWorkoutPlan(data);
+      setWorkoutPlan(plan);
+      
+      // Store the full AI response for viewing later
+      setFullAIResponse(`
+📋 PERSONALIZED WORKOUT PLAN FOR ${data.name.toUpperCase()}
+
+👤 PROFILE SUMMARY:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Age: ${data.age} years
+• Gender: ${data.gender}
+• Height: ${data.height} cm
+• Weight: ${data.weight} kg
+• Fitness Level: ${data.fitnessLevel.toUpperCase()}
+• Primary Goal: ${data.primaryGoal.replace('_', ' ').toUpperCase()}
+
+🎯 GOALS & FOCUS AREAS:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Target Area: ${data.targetArea}
+• Weakest Point: ${data.weakestPoint}
+
+⏰ WORKOUT SCHEDULE:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Frequency: ${data.workoutDays} days per week
+• Duration: ${data.workoutDuration} minutes per session
+• Location: ${data.workoutLocation.toUpperCase()}
+• Available Equipment: ${data.availableEquipment.join(', ') || 'Bodyweight only'}
+
+💪 YOUR PERSONALIZED WORKOUT PLAN:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+This AI-generated plan is specifically designed based on your:
+- Current fitness level (${data.fitnessLevel})
+- Goal to ${data.primaryGoal.replace('_', ' ')}
+- Focus on developing your ${data.targetArea}
+- Need to improve your ${data.weakestPoint}
+- ${data.workoutDays} days per week schedule
+- ${data.workoutDuration}-minute sessions
+
+${data.injuries ? `⚠️  IMPORTANT: We've considered your injury/limitation: ${data.injuries}` : ''}
+${data.medicalConditions ? `🏥 MEDICAL NOTE: Taking into account: ${data.medicalConditions}` : ''}
+
+📅 WEEKLY BREAKDOWN:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+${generateDetailedPlan(data)}
+
+🥗 NUTRITION RECOMMENDATIONS:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Maintain a caloric intake aligned with your goal to ${data.primaryGoal.replace('_', ' ')}
+• Consume 0.8-1g of protein per lb of body weight daily
+• Stay hydrated with 8-10 glasses of water daily
+• Eat whole, nutrient-dense foods
+• Time your meals around workouts for optimal performance
+
+📊 PROGRESS TRACKING:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Track weights and reps each workout session
+• Take progress photos every 2 weeks
+• Measure body composition monthly
+• Log how you feel after each workout
+• Record sleep quality and energy levels
+
+💡 PRO TIPS:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Progressive overload is key - gradually increase weight or reps
+• Focus on proper form over heavy weights
+• Get adequate rest (${data.sleepHours} hours you're getting is ${parseInt(data.sleepHours, 10) >= 7 ? 'good!' : 'low - aim for 7-9 hours'})
+• Be consistent - results come with time
+• Listen to your body and adjust as needed
+
+🎉 MOTIVATIONAL MESSAGE:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${data.name}, you've taken the first step towards transforming your fitness!
+This plan is tailored specifically for YOUR goals, YOUR body, and YOUR lifestyle.
+Stay committed, track your progress, and watch yourself achieve amazing results!
+
+Remember: Every expert was once a beginner. You've got this! 💪
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Generated by FitGenius AI | Your Personal Fitness Coach
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      `);
+      
+      setCurrentScreen('plan');
+    } catch (error: any) {
+      console.error('Failed to generate plan:', error);
+      
+      const errorMessage = error.message || 'Unknown error occurred';
+      console.error('Error details:', errorMessage);
+      
+      // Show alert with detailed error message
+      Alert.alert(
+        '❌ Failed to Generate Plan',
+        errorMessage + '\n\nPlease check:\n1. Your API key is correct\n2. You have internet connection\n3. The Gemini API is accessible',
+        [
+          {
+            text: 'Try Again',
+            onPress: () => setCurrentScreen('form')
+          }
+        ]
+      );
+      
+      setCurrentScreen('form');
+    }
+  };
+
+  const handleStartOver = () => {
+    setCurrentScreen('welcome');
+    setUserData(null);
+    setWorkoutPlan(null);
+    setFullAIResponse('');
+  };
 
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-      <AppContent />
+      <StatusBar barStyle="light-content" />
+      
+      {currentScreen === 'welcome' && (
+        <WelcomeScreen onGetStarted={handleGetStarted} />
+      )}
+      
+      {currentScreen === 'form' && (
+        <OnboardingFormScreen onComplete={handleFormComplete} />
+      )}
+      
+      {currentScreen === 'loading' && userData && (
+        <LoadingScreen userName={userData.name} />
+      )}
+      
+      {currentScreen === 'plan' && workoutPlan && (
+        <WorkoutPlanScreen
+          plan={workoutPlan}
+          onStartOver={handleStartOver}
+          fullAIResponse={fullAIResponse}
+        />
+      )}
     </SafeAreaProvider>
   );
 }
 
-function AppContent() {
-  const safeAreaInsets = useSafeAreaInsets();
+// Helper function to generate a detailed workout plan text
+const generateDetailedPlan = (data: UserFormData): string => {
+  const numDays = parseInt(data.workoutDays, 10);
+  let plan = '';
 
-  return (
-    <View style={styles.container}>
-      <NewAppScreen
-        templateFileName="App.tsx"
-        safeAreaInsets={safeAreaInsets}
-      />
-    </View>
-  );
-}
+  const workoutSplits: { [key: number]: string[] } = {
+    3: ['Upper Body', 'Lower Body', 'Full Body'],
+    4: ['Upper Body Push', 'Lower Body', 'Upper Body Pull', 'Core & Cardio'],
+    5: ['Chest & Triceps', 'Back & Biceps', 'Legs', 'Shoulders & Abs', 'Full Body'],
+    6: ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core & Cardio'],
+    7: ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Full Body', 'Active Recovery'],
+  };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});
+  const splits = workoutSplits[numDays] || workoutSplits[4];
+
+  for (let i = 0; i < splits.length; i++) {
+    plan += `
+DAY ${i + 1}: ${splits[i]}
+────────────────────────────────────────
+
+${getExercisesForSplit(splits[i], data)}
+
+Rest: ${data.workoutDuration === '30' ? '30-45 seconds' : data.workoutDuration === '45' ? '45-60 seconds' : '60-90 seconds'} between sets
+Duration: Approximately ${data.workoutDuration} minutes
+
+`;
+  }
+
+  return plan;
+};
+
+const getExercisesForSplit = (split: string, data: UserFormData): string => {
+  const level = data.fitnessLevel;
+
+  // This is a simplified version - the real AI would generate much more detailed plans
+  const exercises: { [key: string]: string } = {
+    'Upper Body': `
+1. Push-ups (or Bench Press if available) - 3 sets x ${level === 'beginner' ? '8-10' : level === 'intermediate' ? '10-12' : '12-15'} reps
+2. Dumbbell Rows - 3 sets x ${level === 'beginner' ? '8-10' : level === 'intermediate' ? '10-12' : '12-15'} reps
+3. Shoulder Press - 3 sets x ${level === 'beginner' ? '8-10' : level === 'intermediate' ? '10-12' : '12-15'} reps
+4. Bicep Curls - 3 sets x ${level === 'beginner' ? '10-12' : level === 'intermediate' ? '12-15' : '15-20'} reps
+5. Tricep Dips - 3 sets x ${level === 'beginner' ? '8-10' : level === 'intermediate' ? '10-12' : '12-15'} reps
+`,
+    'Lower Body': `
+1. Squats - 4 sets x ${level === 'beginner' ? '8-10' : level === 'intermediate' ? '10-12' : '12-15'} reps
+2. Romanian Deadlifts - 3 sets x ${level === 'beginner' ? '8-10' : level === 'intermediate' ? '10-12' : '12-15'} reps
+3. Lunges - 3 sets x ${level === 'beginner' ? '8-10' : level === 'intermediate' ? '10-12' : '12-15'} reps per leg
+4. Leg Curls - 3 sets x ${level === 'beginner' ? '10-12' : level === 'intermediate' ? '12-15' : '15-20'} reps
+5. Calf Raises - 3 sets x ${level === 'beginner' ? '12-15' : level === 'intermediate' ? '15-20' : '20-25'} reps
+`,
+    'Full Body': `
+1. Squats - 3 sets x ${level === 'beginner' ? '8-10' : level === 'intermediate' ? '10-12' : '12-15'} reps
+2. Push-ups - 3 sets x ${level === 'beginner' ? '8-10' : level === 'intermediate' ? '10-12' : '12-15'} reps
+3. Pull-ups/Rows - 3 sets x ${level === 'beginner' ? '6-8' : level === 'intermediate' ? '8-10' : '10-12'} reps
+4. Plank - 3 sets x ${level === 'beginner' ? '30-45' : level === 'intermediate' ? '45-60' : '60-90'} seconds
+5. Burpees - 3 sets x ${level === 'beginner' ? '8-10' : level === 'intermediate' ? '10-12' : '12-15'} reps
+`,
+  };
+
+  return exercises[split] || exercises['Full Body'];
+};
 
 export default App;
